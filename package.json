@@ -1,0 +1,13 @@
+{
+  "name": "jays-garage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A personal vehicle garage and maintenance log",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}
