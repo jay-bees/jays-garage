@@ -102,6 +102,56 @@ test("rejects an impossible calendar date", async () => {
   assert.equal(response.status, 400);
 });
 
+test("flags dashboard code items as due until they are logged", async () => {
+  const vehicleResponse = await post("/vehicles", {
+    model_year: "2026",
+    manufacturer: "Honda",
+    model: "CR-V",
+    trim: "Touring Hybrid",
+    odometer_km: "9000",
+  });
+  const vehiclePath = vehicleResponse.headers.get("location");
+  const itemHtml = async (title) => {
+    const html = await (await fetch(`${baseUrl}${vehiclePath}`)).text();
+    return html.split('<article class="plan-item">').find((part) => part.includes(`<h3>${title}</h3>`));
+  };
+
+  assert.equal((await post(`${vehiclePath}/minder`, { minder_code: "B1" })).status, 400);
+  assert.equal((await post(`${vehiclePath}/minder`, { minder_code: "a12" })).status, 303);
+  assert.match(await itemHtml("Rotate tires"), /status-due/);
+  assert.match(await itemHtml("Engine air cleaner element"), /status-due/);
+  assert.match(await itemHtml("Spark plugs"), /status-dashboard/);
+
+  const today = new Date().toISOString().slice(0, 10);
+  await post(`${vehiclePath}/maintenance`, {
+    performed_on: today,
+    category: "Tire rotation",
+    odometer_km: "9100",
+    items: "tire_rotation",
+  });
+  assert.doesNotMatch(await itemHtml("Rotate tires"), /status-due/);
+  assert.match(await itemHtml("Rotate tires"), new RegExp(`Last done ${today}`));
+  assert.match(await itemHtml("Engine oil and filter"), /status-due/);
+});
+
+test("applies conditional intervals only when the condition is selected", async () => {
+  const vehicleResponse = await post("/vehicles", {
+    model_year: "2026",
+    manufacturer: "Honda",
+    model: "CR-V Hybrid",
+    odometer_km: "25000",
+  });
+  const vehiclePath = vehicleResponse.headers.get("location");
+  const airFilter = async () => {
+    const html = await (await fetch(`${baseUrl}${vehiclePath}`)).text();
+    return html.split('<article class="plan-item">').find((part) => part.includes("<h3>Engine air cleaner element</h3>"));
+  };
+
+  assert.match(await airFilter(), /status-dashboard/);
+  await post(`${vehiclePath}/plan`, { in_service_on: "2026-01-31", conditions: "dusty" });
+  assert.match(await airFilter(), /status-overdue[\s\S]*Due at 24,000 km/);
+});
+
 test("rejects a form without the CSRF token", async () => {
   const response = await fetch(`${baseUrl}/vehicles`, {
     method: "POST",

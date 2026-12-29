@@ -3,6 +3,9 @@ const { createServer } = require("node:http");
 const { mkdirSync } = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const { csrfField, escapeHtml } = require("./html");
+const schedule = require("./schedule");
+const { renderPlanSection, renderItemCheckboxes, renderComingUp } = require("./schedule-views");
 
 const PORT = Number.parseInt(process.env.PORT || "2026", 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
@@ -15,19 +18,6 @@ const MAINTENANCE_TYPES = [
   "Repair",
   "Other",
 ];
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
 
 function createDatabase(filePath) {
   const db = new DatabaseSync(filePath);
@@ -55,6 +45,22 @@ function createDatabase(filePath) {
       details TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS maintenance_items (
+      maintenance_id INTEGER NOT NULL REFERENCES maintenance(id) ON DELETE CASCADE,
+      item_key TEXT NOT NULL,
+      PRIMARY KEY (maintenance_id, item_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS vehicle_plans (
+      vehicle_id INTEGER PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+      in_service_on TEXT NOT NULL DEFAULT '',
+      minder_code TEXT NOT NULL DEFAULT '',
+      minder_due TEXT NOT NULL DEFAULT '',
+      minder_set_on TEXT NOT NULL DEFAULT '',
+      conditions TEXT NOT NULL DEFAULT '',
+      guide_enabled INTEGER NOT NULL DEFAULT 0
     );
   `);
   return db;
@@ -112,8 +118,14 @@ function page(title, content, csrfToken = "") {
 </html>`;
 }
 
-function csrfField(token) {
-  return `<input type="hidden" name="_csrf" value="${escapeHtml(token)}">`;
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function validDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 }
 
 function vehicleLabel(vehicle) {
@@ -183,6 +195,7 @@ function renderDashboard(db, token) {
         <div><strong>${totalServices}</strong><span>SERVICE ENTRIES</span></div>
       </div>
     </section>
+    ${renderComingUp(db, vehicles, todayIso())}
     <section class="garage-section">
       <div class="section-heading">
         <div><span class="eyebrow">YOUR COLLECTION</span><h2>The garage</h2></div>
@@ -228,7 +241,7 @@ function renderMaintenanceRow(entry) {
   </article>`;
 }
 
-function renderVehicle(db, vehicle, token) {
+function renderVehicle(db, vehicle, token, completedItem) {
   const entries = db.prepare(`
     SELECT * FROM maintenance
     WHERE vehicle_id = ?
@@ -252,22 +265,24 @@ function renderVehicle(db, vehicle, token) {
       ${vehicle.vin ? `<p class="vin">VIN ${escapeHtml(vehicle.vin)}</p>` : ""}
       </div>
     </section>
+    ${renderPlanSection(db, vehicle, token, todayIso())}
     <section class="log-section">
       <div class="section-heading"><div><span class="eyebrow">SERVICE HISTORY</span><h2>Maintenance log <span class="count">${entries.length}</span></h2></div></div>
       ${history}
     </section>
-    <section class="add-section service-add">
+    <section class="add-section service-add" id="log">
       <div class="add-intro"><span class="eyebrow">KEEP IT RUNNING</span><h2>Log maintenance</h2><p>Record the service, odometer reading, and details for next time.</p></div>
       <form class="form-card" method="post" action="/vehicles/${vehicle.id}/maintenance">
         ${csrfField(token)}
         <div class="form-grid">
-          <label>Service date <input name="performed_on" type="date" value="${new Date().toISOString().slice(0, 10)}" required></label>
+          <label>Service date <input name="performed_on" type="date" value="${todayIso()}" required></label>
           <label>Maintenance type
             <select name="category" required>${MAINTENANCE_TYPES.map((type) => `<option>${escapeHtml(type)}</option>`).join("")}</select>
           </label>
           <label>Odometer <span class="optional">KM · OPTIONAL</span><input name="odometer_km" type="number" min="0" step="1" placeholder="68,500"></label>
           <label>Oil type <span class="optional">IF APPLICABLE</span><input name="oil_type" maxlength="80" placeholder="e.g. 0W-20 synthetic"></label>
           <label>Oil brand <span class="optional">IF APPLICABLE</span><input name="oil_brand" maxlength="80" placeholder="e.g. Mobil 1"></label>
+          ${renderItemCheckboxes(db, vehicle, completedItem)}
           <label class="full-width">Work performed <span class="optional">OPTIONAL</span><input name="details" maxlength="240" placeholder="e.g. Replaced oil filter, used 5.5 L"></label>
           <label class="full-width">Notes <span class="optional">OPTIONAL</span><textarea name="notes" rows="3" maxlength="2000" placeholder="Parts, observations, or a reminder for next time"></textarea></label>
         </div>
@@ -351,7 +366,7 @@ function createApp(options = {}) {
           sendHtml(res, 404, page("Not found", `<section class="not-found"><h1>Vehicle not found</h1><a href="/">Return to your garage</a></section>`, token));
           return;
         }
-        sendHtml(res, 200, renderVehicle(db, vehicle, token));
+        sendHtml(res, 200, renderVehicle(db, vehicle, token, url.searchParams.get("done")));
         return;
       }
 
@@ -390,10 +405,45 @@ function createApp(options = {}) {
           return;
         }
 
+        const planMatch = url.pathname.match(/^\/vehicles\/(\d+)\/(guide|minder|plan)$/);
+        if (planMatch) {
+          const vehicle = db.prepare("SELECT * FROM vehicles WHERE id = ?").get(Number(planMatch[1]));
+          if (!vehicle || !schedule.isCrv2026(vehicle)) {
+            sendHtml(res, 404, page("Not found", `<section class="not-found"><h1>No maintenance guide for this vehicle</h1><a href="/">Return to your garage</a></section>`, token));
+            return;
+          }
+          const invalid = (message) => sendHtml(res, 400, page("Invalid schedule details", `<section class="not-found"><h1>Check the schedule details</h1><p>${message}</p><a href="/vehicles/${vehicle.id}#schedule">Return to the vehicle</a></section>`, token));
+          if (planMatch[2] === "guide") {
+            schedule.savePlan(db, vehicle.id, { guide_enabled: 1 });
+          } else if (planMatch[2] === "minder") {
+            const parsed = schedule.parseMinderCode(form.get("minder_code"));
+            if (!parsed) {
+              invalid("Canadian Maintenance Minder codes are A or 0, followed by digits 1–7 or 9.");
+              return;
+            }
+            schedule.savePlan(db, vehicle.id, {
+              minder_code: parsed.code,
+              minder_due: parsed.keys.join(","),
+              minder_set_on: todayIso(),
+            });
+          } else {
+            const inServiceOn = form.get("in_service_on") || "";
+            if (inServiceOn && !validDate(inServiceOn)) {
+              invalid("Enter a valid in-service date.");
+              return;
+            }
+            const conditions = form.getAll("conditions")
+              .filter((key) => Object.hasOwn(schedule.guide.CONDITIONS, key));
+            schedule.savePlan(db, vehicle.id, { in_service_on: inServiceOn, conditions: conditions.join(",") });
+          }
+          redirect(res, `/vehicles/${vehicle.id}#schedule`);
+          return;
+        }
+
         const maintenanceMatch = url.pathname.match(/^\/vehicles\/(\d+)\/maintenance$/);
         if (maintenanceMatch) {
           const vehicleId = Number(maintenanceMatch[1]);
-          const vehicle = db.prepare("SELECT id FROM vehicles WHERE id = ?").get(vehicleId);
+          const vehicle = db.prepare("SELECT * FROM vehicles WHERE id = ?").get(vehicleId);
           if (!vehicle) {
             sendHtml(res, 404, page("Not found", `<section class="not-found"><h1>Vehicle not found</h1><a href="/">Return to your garage</a></section>`, token));
             return;
@@ -405,10 +455,11 @@ function createApp(options = {}) {
           const oilBrand = form.get("oil_brand")?.trim() || "";
           const details = form.get("details")?.trim() || "";
           const notes = form.get("notes")?.trim() || "";
+          const itemKeys = schedule.hasGuide(vehicle, schedule.loadPlan(db, vehicleId))
+            ? schedule.guide.ITEMS.map((item) => item.key).filter((key) => form.getAll("items").includes(key))
+            : [];
           if (
-            !/^\d{4}-\d{2}-\d{2}$/.test(performedOn) ||
-            Number.isNaN(Date.parse(`${performedOn}T00:00:00Z`)) ||
-            new Date(`${performedOn}T00:00:00Z`).toISOString().slice(0, 10) !== performedOn ||
+            !validDate(performedOn) ||
             !MAINTENANCE_TYPES.includes(category) ||
             odometer === undefined ||
             oilType.length > 80 ||
@@ -419,11 +470,14 @@ function createApp(options = {}) {
             sendHtml(res, 400, page("Invalid maintenance entry", `<section class="not-found"><h1>Check the service details</h1><p>Enter a valid date, maintenance type, and odometer reading.</p><a href="/vehicles/${vehicleId}">Return to the vehicle</a></section>`, token));
             return;
           }
-          db.prepare(`
+          const entry = db.prepare(`
             INSERT INTO maintenance
               (vehicle_id, performed_on, category, odometer_km, oil_type, oil_brand, details, notes)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           `).run(vehicleId, performedOn, category, odometer, oilType, oilBrand, details, notes);
+          const addItem = db.prepare("INSERT INTO maintenance_items (maintenance_id, item_key) VALUES (?, ?)");
+          for (const key of itemKeys) addItem.run(entry.lastInsertRowid, key);
+          schedule.clearCompletedMinderItems(db, vehicleId, performedOn, itemKeys);
           if (odometer !== null) {
             db.prepare("UPDATE vehicles SET odometer_km = MAX(COALESCE(odometer_km, 0), ?) WHERE id = ?")
               .run(odometer, vehicleId);
