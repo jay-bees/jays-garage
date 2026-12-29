@@ -11,9 +11,9 @@ Jay's Garage is a small, self-hosted app for keeping a personal list of vehicles
    docker compose up --build -d
    ```
 
-3. Open [http://localhost:3000](http://localhost:3000).
+3. Open [http://localhost:2026](http://localhost:2026).
 
-The app stores its SQLite database in a named Docker volume (`garage-data`), so the data persists across container restarts and rebuilds. To use another host port, create a `.env` file containing, for example, `PORT=8080`, then open `http://localhost:8080`.
+The app listens on port `2026` inside the container and stores its SQLite database in a named Docker volume (`garage-data`), so the data persists across container restarts and rebuilds. If host port `2026` is already in use, create a `.env` file containing, for example, `HOST_PORT=8080`, then open `http://localhost:8080`.
 
 To stop the app while preserving data, run `docker compose down`. To permanently remove the saved garage, remove the volume with `docker compose down --volumes`.
 
@@ -25,7 +25,7 @@ Requires Node.js 22.5 or later.
 npm start
 ```
 
-By default, the database is created in `./data/garage.sqlite`. Set `PORT` or `DATA_DIR` to override the defaults. Run the tests with `npm test`.
+By default, the app listens on port `2026` and the database is created in `./data/garage.sqlite`. Set `PORT` or `DATA_DIR` to override the defaults. Run the tests with `npm test`.
 
 ## Privacy
 

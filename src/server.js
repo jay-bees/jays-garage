@@ -4,7 +4,7 @@ const { mkdirSync } = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
-const PORT = Number.parseInt(process.env.PORT || "3000", 10);
+const PORT = Number.parseInt(process.env.PORT || "2026", 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 const MAX_BODY_BYTES = 16 * 1024;
