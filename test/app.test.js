@@ -70,6 +70,31 @@ test("adds a vehicle and persists its maintenance history", async () => {
   assert.match(await dashboard.text(), /<strong>1<\/strong><span>SERVICE ENTRIES<\/span>/);
 });
 
+test("shows a Honda emblem on its dashboard card and vehicle page", async () => {
+  const honda = await post("/vehicles", {
+    model_year: "2020",
+    manufacturer: " hOnDa ",
+    model: "Civic",
+  });
+  assert.equal(honda.status, 303);
+  const hondaPath = honda.headers.get("location");
+  const toyota = await post("/vehicles", {
+    model_year: "2020",
+    manufacturer: "Toyota",
+    model: "Corolla",
+  });
+  assert.equal(toyota.status, 303);
+  const toyotaPath = toyota.headers.get("location");
+
+  const dashboard = await (await fetch(baseUrl)).text();
+  assert.match(dashboard, new RegExp(`<a class="vehicle-card" href="${hondaPath}">\\s*<div class="vehicle-icon vehicle-icon-honda"[^>]*>\\s*<svg`));
+  assert.match(dashboard, new RegExp(`<a class="vehicle-card" href="${toyotaPath}">\\s*<div class="vehicle-icon" aria-hidden="true">↗`));
+  const hondaPage = await (await fetch(`${baseUrl}${hondaPath}`)).text();
+  assert.match(hondaPage, /<div class="vehicle-heading-icon vehicle-icon-honda"[^>]*>\s*<svg/);
+  const toyotaPage = await (await fetch(`${baseUrl}${toyotaPath}`)).text();
+  assert.match(toyotaPage, /<div class="vehicle-heading-icon" aria-hidden="true">✳/);
+});
+
 test("rejects a maintenance submission with an invalid date", async () => {
   const vehicleResponse = await post("/vehicles", {
     model_year: "2020",

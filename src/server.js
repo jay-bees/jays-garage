@@ -132,13 +132,24 @@ function vehicleLabel(vehicle) {
   return `${vehicle.model_year} ${vehicle.manufacturer} ${vehicle.model}`;
 }
 
+function renderVehicleIcon(manufacturer, className, fallback) {
+  const isHonda = manufacturer.trim().toLowerCase() === "honda";
+  const icon = isHonda
+    ? `<svg viewBox="0 0 100 75" aria-hidden="true" focusable="false">
+        <path d="M14 13 Q50 8 86 13 Q92 14 90 23 L85 59 Q84 64 79 65 Q50 69 21 65 Q16 64 15 59 L10 23 Q8 15 14 13 Z" fill="none" stroke="#000" stroke-width="4"/>
+        <path d="M19 21 L29 20 L34 38 Q50 40 66 38 L71 20 L81 21 L74 57 L64 59 L65 46 Q50 48 35 46 L36 59 L26 57 Z" fill="#000"/>
+      </svg>`
+    : fallback;
+  return `<div class="${className}${isHonda ? " vehicle-icon-honda" : ""}" aria-hidden="true">${icon}</div>`;
+}
+
 function renderVehicleCard(vehicle) {
   const info = [vehicle.trim, vehicle.odometer_km === null ? "" : `${vehicle.odometer_km.toLocaleString()} km`]
     .filter(Boolean)
     .map(escapeHtml)
     .join(" <span aria-hidden=\"true\">·</span> ");
   return `<a class="vehicle-card" href="/vehicles/${vehicle.id}">
-    <div class="vehicle-icon" aria-hidden="true">↗</div>
+    ${renderVehicleIcon(vehicle.manufacturer, "vehicle-icon", "↗")}
     <div class="vehicle-card-copy">
       <span class="eyebrow">${escapeHtml(vehicle.manufacturer)}</span>
       <h3>${escapeHtml(vehicle.model_year)} ${escapeHtml(vehicle.model)}</h3>
@@ -259,7 +270,7 @@ function renderVehicle(db, vehicle, token, completedItem) {
     vehicleLabel(vehicle),
     `<nav class="breadcrumbs"><a href="/">← All vehicles</a></nav>
     <section class="vehicle-heading">
-      <div class="vehicle-heading-icon" aria-hidden="true">✳</div>
+      ${renderVehicleIcon(vehicle.manufacturer, "vehicle-heading-icon", "✳")}
       <div><span class="eyebrow">${escapeHtml(vehicle.manufacturer)}</span><h1>${escapeHtml(vehicle.model_year)} ${escapeHtml(vehicle.model)}</h1>
       <p>${meta.map(escapeHtml).join(" <span aria-hidden=\"true\">·</span> ") || "Maintenance record"}</p>
       ${vehicle.vin ? `<p class="vin">VIN ${escapeHtml(vehicle.vin)}</p>` : ""}

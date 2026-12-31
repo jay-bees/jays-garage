@@ -159,6 +159,8 @@ main {
   color: var(--green);
   font-size: 19px;
 }
+.vehicle-icon-honda { background: #fff; }
+.vehicle-icon-honda svg { width: 80%; height: 80%; }
 .vehicle-card-copy { min-width: 0; }
 .vehicle-card h3 { margin: 5px 0; font-size: 18px; font-weight: 500; letter-spacing: -.04em; }
 .vehicle-card p { margin: 0; color: var(--muted); font-size: 12px; }
