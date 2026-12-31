@@ -261,6 +261,7 @@ input[type="text"], input:not([type]), .plan-settings input[type="date"] { paddi
 .plan-item-head { display: flex; align-items: center; gap: 12px; }
 .plan-item-head h3 { flex: 1; margin: 0; font-size: 14px; font-weight: 600; }
 .plan-item-head a { white-space: nowrap; }
+.mode-box { margin: 10px 0; padding: 2px 14px; border: 1px solid var(--line); border-left: 4px solid var(--green); }
 .plan-when { margin: 6px 0; color: var(--muted); }
 .plan-item summary, .plan-settings summary { cursor: pointer; color: var(--green); font-size: 12px; }
 .status { display: inline-block; padding: 4px 7px; background: #e9e9df; color: #555b52; font: 9px var(--mono); text-transform: uppercase; white-space: nowrap; }

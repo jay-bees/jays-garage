@@ -146,6 +146,8 @@ test("flags dashboard code items as due until they are logged", async () => {
   assert.match(await itemHtml("Rotate tires"), /status-due/);
   assert.match(await itemHtml("Engine air cleaner element"), /status-due/);
   assert.match(await itemHtml("Spark plugs"), /status-dashboard/);
+  assert.match(await itemHtml("Engine oil and filter"), /Maintenance mode[\s\S]*accelerator fully to the floor twice/);
+  assert.doesNotMatch(await itemHtml("Rotate tires"), /Maintenance mode/);
 
   const today = new Date().toISOString().slice(0, 10);
   await post(`${vehiclePath}/maintenance`, {

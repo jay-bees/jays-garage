@@ -7,6 +7,7 @@ Jay's Garage is a small, self-hosted app for keeping a personal list of vehicles
 A guide is included for the **2026 Honda CR-V Hybrid** (Canadian models). Add the vehicle with manufacturer `Honda`, model `CR-V` and "Hybrid" in the model or trim. A CR-V entered without "Hybrid" gets a button to add the guide.
 
 - The vehicle page lists recommended items with their status, procedure summary, specs and a link to the owner's manual page. The home page shows what is coming up.
+- The engine oil procedure includes how to enter the hybrid's maintenance mode, which keeps the engine running. This sequence comes from owners, not the owner's manual.
 - Honda schedules most services with the Maintenance Minder. Enter the code shown on your dashboard (for example `012`) to flag those items as due.
 - Dates and distances are calculated only where the manual states an interval, such as yearly oil changes, 3-year brake fluid and monthly checks. Some apply only if you select the matching driving conditions.
 - Tick "Scheduled items completed" when logging a service so the guide knows what was done.

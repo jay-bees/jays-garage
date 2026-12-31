@@ -14,6 +14,17 @@ function statusBadge(status) {
   return `<span class="status status-${status}">${STATUS_LABELS[status]}</span>`;
 }
 
+function renderMode(mode) {
+  return `<div class="mode-box">
+    <h4>${escapeHtml(mode.title)}</h4>
+    <p>${escapeHtml(mode.intro)}</p>
+    <p><strong>Safety:</strong> ${escapeHtml(mode.warning)}</p>
+    <ol>${mode.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+    <p class="hint">${escapeHtml(mode.note)}</p>
+  </div>
+  <h4>Oil and filter change</h4>`;
+}
+
 function renderItem(vehicle, item) {
   const last = item.last ? `Last done ${item.last.performed_on}` : "No record yet";
   return `<article class="plan-item">
@@ -27,6 +38,7 @@ function renderItem(vehicle, item) {
       <summary>Procedure and specs</summary>
       <p>${escapeHtml(item.summary)}</p>
       ${item.specs ? `<p><strong>Spec:</strong> ${escapeHtml(item.specs)}</p>` : ""}
+      ${item.mode ? renderMode(item.mode) : ""}
       <ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
       <p><a href="${guide.MANUAL_URL}#page=${item.page + 1}" target="_blank" rel="noopener">Owner's manual, page ${item.page}</a></p>
     </details>
